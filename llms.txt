@@ -1,0 +1,42 @@
+# Tech Conferences & CFP Watch with n8n, Slack, Google Sheets and ICS
+
+> Importable n8n workflow and GitHub Action that run the Tech Conferences Scraper Apify Actor, normalize conference dates, track CFP deadlines, keep a 365-day seen-event state, and send new rows to Slack, Google Sheets and an ICS calendar file.
+
+## Key facts
+
+- Workflow file: `workflows/tech-conferences-cfp-watch.json`
+- Actor: https://apify.com/benthepythondev/tech-conferences-scraper
+- Actor ID: `A9kAhPJ4yXOh36e9A`
+- Business: apify, publisher benthepythondev
+- Purpose: watch tech conferences and CFP deadlines from the Tech Conferences Scraper Actor, skip events seen in the last 365 days, and deliver new rows to Slack, Google Sheets and an ICS calendar
+- Input sent to the Actor: `maxResults` (1 to 1000, default 100)
+- Local watch settings: `daysAhead`, `keywords`, `country`, `onlineOnly`, `cfpOpenOnly`, `includePast`, `onlyNew`, `stateDays`, `slackWebhookUrl`
+- Output fields: `event_key`, `name`, `url`, `country`, `city`, `cfpurl`, `cocurl`, `online`, `bluesky`, `enddate`, `locales`, `twitter`, `startdate`, `cfpenddate`, `days_until`, `duration_days`, `status`, `cfp_status`, `cfp_days_left`, `source`, `scraped_at`
+- Dedupe: seen event keys in n8n workflow static data (`techConferencesSeen`) or a JSON state file (`seen` map), pruned after `stateDays` (default 365)
+- Deliveries: Slack incoming webhook, Google Sheets append, or JSON rows, digest and ICS calendar from the GitHub Action or Python runner
+- Credentials: one Apify API token in a Header Auth credential. No confs.tech login, database or LLM key.
+- Price: Apify pay-per-event billing on the Actor page. On 17 December 2026 the Store page listed the Actor from $2.00 per 1,000 results, and the Free plan event prices were $0.00005 per run start and $0.0025 per saved record. The live 10-row sample run reported $0.000183 in platform usage and $0.02505 in Free plan event charges.
+- Data source: the public confs.tech conference-data repository at https://github.com/tech-conferences/conference-data, specifically `conferences/2026/javascript.json`. On 17 December 2026 the file had 45 events dated 2026-02-04 to 2026-12-07.
+- License of the data: MIT, https://github.com/tech-conferences/conference-data/blob/main/LICENSE.md
+- Scope: event-level rows for the 2026 JavaScript conference list only. The Actor does not read other topics, other years, ticket prices, venues or organizer contacts.
+- Calendar output: ICS all-day VEVENT per conference with UID `<event_key>@confs.tech`, start date, exclusive end date, URL and a description carrying location, online flag and CFP link.
+
+## Files
+
+- [README.md](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/README.md): setup, watch settings, output fields, dedupe, CFP status, ICS, cost, source terms, comparison and FAQ
+- [tech-conferences-cfp-watch.json](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/workflows/tech-conferences-cfp-watch.json): importable n8n workflow
+- [action.yml](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/action.yml): composite GitHub Action
+- [run_tech_conferences.py](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/scripts/run_tech_conferences.py): standard-library Python runner
+- [real-run.json](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/examples/real-run.json): ten real rows from the live Actor run on 17 December 2026
+- [input-real-run.json](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/examples/input-real-run.json): input for the live run
+- [listing-research.md](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/docs/listing-research.md): listing research
+- [launch-plan.md](https://github.com/benthepythondev00/tech-conferences-scraper-n8n-workflow/blob/main/docs/launch-plan.md): launch plan
+
+## Links
+
+- Tech Conferences Scraper Actor: https://apify.com/benthepythondev/tech-conferences-scraper
+- Apify Actor runs API: https://docs.apify.com/api/v2/act-runs-post
+- n8n HTTP Request node: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/
+- confs.tech conference data: https://github.com/tech-conferences/conference-data
+- Data license: https://github.com/tech-conferences/conference-data/blob/main/LICENSE.md
+- GitHub Action metadata syntax: https://docs.github.com/en/actions/sharing-automations/creating-actions/metadata-syntax-for-github-actions

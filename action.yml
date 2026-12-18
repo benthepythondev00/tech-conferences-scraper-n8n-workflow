@@ -1,0 +1,114 @@
+name: Tech Conferences Scraper
+description: Run the Tech Conferences Scraper Apify Actor, filter conferences by date window, keyword, country, online status and open CFP, and save new rows, a plain-text digest and an ICS calendar.
+author: benthepythondev
+branding:
+  icon: calendar
+  color: blue
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  max_results:
+    description: Maximum Actor result rows to fetch (1 to 1000). The Actor returns 45 rows for the 2026 JavaScript list on 17 December 2026, so 100 covers all of them.
+    required: false
+    default: '100'
+  days_ahead:
+    description: Keep conferences that start within this many days from today (1 to 3650).
+    required: false
+    default: '365'
+  keywords:
+    description: Comma-separated keywords matched against name, city, country, Twitter or Bluesky. Leave empty for all conferences.
+    required: false
+    default: ''
+  country:
+    description: Optional case-insensitive country filter such as Germany, U.S.A. or U.K. Leave empty for all countries.
+    required: false
+    default: ''
+  online_only:
+    description: Set true to keep only conferences marked online.
+    required: false
+    default: 'false'
+  cfp_open_only:
+    description: Set true to keep only conferences with a CFP link and an open or unset CFP deadline.
+    required: false
+    default: 'false'
+  include_past:
+    description: Set true to keep ended conferences inside the returned rows. Set false for upcoming-only alerts.
+    required: false
+    default: 'true'
+  only_new:
+    description: Set true to skip event keys delivered in the last state_days days. Set false to report every matching row on each run.
+    required: false
+    default: 'true'
+  state_days:
+    description: Days to keep seen event keys so later runs report only new or changed events (1 to 3650).
+    required: false
+    default: '365'
+  state_file:
+    description: JSON file storing seen event keys. Leave empty to disable deduplication.
+    required: false
+    default: tech-conferences-state.json
+  output_path:
+    description: File path for the JSON array of conference rows.
+    required: false
+    default: tech-conferences.json
+  ics_path:
+    description: File path for the ICS calendar of the returned conferences. Leave empty to skip the calendar.
+    required: false
+    default: tech-conferences.ics
+outputs:
+  count:
+    description: Number of saved conference rows returned.
+    value: ${{ steps.run.outputs.count }}
+  digest:
+    description: Plain-text digest of the returned conferences, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+  ics_path:
+    description: Path of the written ICS calendar when ics_path is set.
+    value: ${{ steps.run.outputs.ics_path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        TECH_CONFERENCES_MAX_RESULTS: ${{ inputs.max_results }}
+        TECH_CONFERENCES_DAYS_AHEAD: ${{ inputs.days_ahead }}
+        TECH_CONFERENCES_KEYWORDS: ${{ inputs.keywords }}
+        TECH_CONFERENCES_COUNTRY: ${{ inputs.country }}
+        TECH_CONFERENCES_ONLINE_ONLY: ${{ inputs.online_only }}
+        TECH_CONFERENCES_CFP_OPEN_ONLY: ${{ inputs.cfp_open_only }}
+        TECH_CONFERENCES_INCLUDE_PAST: ${{ inputs.include_past }}
+        TECH_CONFERENCES_ONLY_NEW: ${{ inputs.only_new }}
+        TECH_CONFERENCES_STATE_DAYS: ${{ inputs.state_days }}
+        TECH_CONFERENCES_STATE_FILE: ${{ inputs.state_file }}
+        TECH_CONFERENCES_OUTPUT_PATH: ${{ inputs.output_path }}
+        TECH_CONFERENCES_ICS_PATH: ${{ inputs.ics_path }}
+      run: |
+        args=(
+          --output "${TECH_CONFERENCES_OUTPUT_PATH}"
+          --github-output "$GITHUB_OUTPUT"
+        )
+        if [ -n "${TECH_CONFERENCES_STATE_FILE}" ]; then
+          args+=(--state-file "${TECH_CONFERENCES_STATE_FILE}")
+        fi
+        if [ "${TECH_CONFERENCES_INCLUDE_PAST}" != "true" ]; then
+          args+=(--no-include-past)
+        fi
+        if [ "${TECH_CONFERENCES_ONLY_NEW}" != "true" ]; then
+          args+=(--no-only-new)
+        fi
+        if [ "${TECH_CONFERENCES_ONLINE_ONLY}" = "true" ]; then
+          args+=(--online-only)
+        fi
+        if [ "${TECH_CONFERENCES_CFP_OPEN_ONLY}" = "true" ]; then
+          args+=(--cfp-open-only)
+        fi
+        if [ -n "${TECH_CONFERENCES_ICS_PATH}" ]; then
+          args+=(--ics "${TECH_CONFERENCES_ICS_PATH}")
+        fi
+        python3 "${{ github.action_path }}/scripts/run_tech_conferences.py" "${args[@]}"

@@ -1,0 +1,335 @@
+{
+  "name": "Watch tech conferences and CFP deadlines with Slack and Google Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -360
+      ],
+      "parameters": {
+        "width": 600,
+        "height": 460,
+        "content": "## Tech conferences and CFP watch\n\nRuns the [Tech Conferences Scraper](https://apify.com/benthepythondev/tech-conferences-scraper) Actor on a schedule, keeps conferences inside a date window, filters by keyword, country, online status and open CFP, drops event keys seen in the last 365 days, and sends a digest to Slack plus Google Sheets rows. The GitHub Action in this repository writes the same rows plus an ICS calendar.\n\n**Who it is for:** DevRel and community teams, conference speakers and CFP trackers, event marketers and sponsorship teams, and engineering leaders planning attendance.\n\n**How it works:** set the window and filters below, attach an Apify token, run once to seed the state, then activate the schedule. Seen event keys live in n8n workflow static data, so no database is needed.\n\n**Source scope:** the Actor reads the public 2026 JavaScript conference list from the confs.tech conference-data repository at https://github.com/tech-conferences/conference-data (45 rows on 17 December 2026). `includePast` defaults to true so the first run returns those rows; set it to false for upcoming-only alerts. See the repository README for source terms, pricing and limits."
+      }
+    },
+    {
+      "name": "Configure your watch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -160,
+        -340
+      ],
+      "parameters": {
+        "width": 380,
+        "height": 270,
+        "content": "### 1. Configure your watch\nEdit **Set watch settings**. `maxResults` goes to the Actor (1 to 1000; 100 covers all 45 rows the Actor returns today). `daysAhead` keeps conferences starting within that many days. `keywords` matches name, city, country, Twitter or Bluesky; `country` matches the country field. `onlineOnly` and `cfpOpenOnly` narrow further. `includePast` keeps ended rows inside the window; `onlyNew` controls the 365-day event key dedupe."
+      }
+    },
+    {
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set watch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -200,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "tcx000000001",
+              "name": "maxResults",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "tcx000000002",
+              "name": "daysAhead",
+              "value": 365,
+              "type": "number"
+            },
+            {
+              "id": "tcx000000003",
+              "name": "keywords",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "tcx000000004",
+              "name": "country",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "tcx000000005",
+              "name": "onlineOnly",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "tcx000000006",
+              "name": "cfpOpenOnly",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "tcx000000007",
+              "name": "includePast",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "tcx000000008",
+              "name": "onlyNew",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "tcx000000009",
+              "name": "stateDays",
+              "value": 365,
+              "type": "number"
+            },
+            {
+              "id": "tcx000000010",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        120,
+        -340
+      ],
+      "parameters": {
+        "width": 380,
+        "height": 200,
+        "content": "### 2. Authorize Apify\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN` (the full header is `Authorization: Bearer YOUR_APIFY_TOKEN`). Select it on **Run Tech Conferences Scraper**. Never paste a token into the workflow JSON export."
+      }
+    },
+    {
+      "name": "Run Tech Conferences Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        100,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~tech-conferences-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ maxResults: Math.max(1, Math.min(1000, Number($json.maxResults) || 100)) }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "Filter conferences",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        380,
+        -340
+      ],
+      "parameters": {
+        "width": 400,
+        "height": 220,
+        "content": "### 3. Filter conferences and build the digest\nThe Code node drops the Actor `no_results` marker, normalizes dates, adds `event_key`, `days_until`, `duration_days`, `status`, `cfp_status` and `cfp_days_left`, applies the date window, keyword, country, online and open-CFP filters, skips event keys seen in the last 365 days, sorts by start date and builds the digest. If nothing matches it returns no items, so Slack and Sheets are skipped."
+      }
+    },
+    {
+      "name": "Filter conferences and build digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set watch settings').first().json;\nconst input = $input.all().map((item) => item.json);\nconst rows = [];\nfor (const entry of input) {\n  if (Array.isArray(entry)) {\n    for (const row of entry) rows.push(row);\n  } else if (entry && typeof entry === 'object') {\n    rows.push(entry);\n  }\n}\nconst clean = (value) => value === null || value === undefined ? '' : String(value).trim();\nconst toInt = (value, fallback, low, high) => {\n  const n = Number(value);\n  if (!Number.isFinite(n)) return fallback;\n  return Math.max(low, Math.min(high, Math.trunc(n)));\n};\nconst parseDate = (value) => {\n  const text = clean(value).slice(0, 10);\n  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(text)) return '';\n  const ms = Date.parse(text + 'T00:00:00Z');\n  if (Number.isNaN(ms)) return '';\n  return new Date(ms).toISOString().slice(0, 10) === text ? text : '';\n};\nconst addDays = (text, days) => new Date(Date.parse(text + 'T00:00:00Z') + days * 86400000).toISOString().slice(0, 10);\nconst dayDiff = (a, b) => Math.round((Date.parse(a + 'T00:00:00Z') - Date.parse(b + 'T00:00:00Z')) / 86400000);\nconst slugify = (text) => clean(text).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'event';\nconst today = new Date().toISOString().slice(0, 10);\nconst daysAhead = toInt(settings.daysAhead, 365, 1, 3650);\nconst stateDays = toInt(settings.stateDays, 365, 1, 3650);\nconst includePast = settings.includePast !== false;\nconst onlyNew = settings.onlyNew !== false;\nconst onlineOnly = settings.onlineOnly === true;\nconst cfpOpenOnly = settings.cfpOpenOnly === true;\nconst keywords = clean(settings.keywords).split(',').map((term) => term.trim().toLowerCase()).filter(Boolean);\nconst countryFilter = clean(settings.country).toLowerCase();\nconst cutoff = addDays(today, daysAhead);\nconst staticData = $getWorkflowStaticData('global');\nconst seen = staticData.techConferencesSeen && typeof staticData.techConferencesSeen === 'object' && !Array.isArray(staticData.techConferencesSeen) ? staticData.techConferencesSeen : {};\nconst now = Date.now();\nconst seenCutoff = now - stateDays * 86400000;\nif (onlyNew) {\n  for (const [key, ts] of Object.entries(seen)) {\n    if (!ts || ts < seenCutoff) delete seen[key];\n  }\n}\nconst fresh = [];\nconst seenKeys = new Set();\nfor (const row of rows) {\n  if (!row || row.status === 'no_results') continue;\n  const name = clean(row.name) || clean(row.title);\n  const startdate = parseDate(row.startdate) || parseDate(row.startDate);\n  if (!name || !startdate) continue;\n  let enddate = parseDate(row.enddate) || parseDate(row.endDate) || startdate;\n  if (enddate < startdate) enddate = startdate;\n  const eventKey = `${slugify(name)}-${startdate}`;\n  if (seenKeys.has(eventKey)) continue;\n  if (!includePast && enddate < today) continue;\n  if (startdate > cutoff) continue;\n  const country = clean(row.country);\n  const city = clean(row.city);\n  if (countryFilter && !country.toLowerCase().includes(countryFilter)) continue;\n  const online = row.online === true || clean(row.online).toLowerCase() === 'true';\n  if (onlineOnly && !online) continue;\n  const cfpurl = clean(row.cfpurl) || clean(row.cfpUrl);\n  const cfpenddate = parseDate(row.cfpenddate) || parseDate(row.cfpEndDate);\n  let cfpStatus = 'none';\n  let cfpDaysLeft = null;\n  if (cfpurl) {\n    if (cfpenddate && cfpenddate < today) {\n      cfpStatus = 'closed';\n      cfpDaysLeft = dayDiff(cfpenddate, today);\n    } else {\n      cfpStatus = 'open';\n      cfpDaysLeft = cfpenddate ? dayDiff(cfpenddate, today) : null;\n    }\n  }\n  if (cfpOpenOnly && cfpStatus !== 'open') continue;\n  const twitter = clean(row.twitter);\n  const bluesky = clean(row.bluesky);\n  if (keywords.length) {\n    const haystack = [name, city, country, twitter, bluesky].join(' ').toLowerCase();\n    if (!keywords.some((term) => haystack.includes(term))) continue;\n  }\n  if (onlyNew && Object.prototype.hasOwnProperty.call(seen, eventKey)) continue;\n  seenKeys.add(eventKey);\n  const status = enddate < today ? 'past' : (startdate > today ? 'upcoming' : 'ongoing');\n  const event = {\n    event_key: eventKey,\n    name,\n    url: clean(row.url),\n    country,\n    city,\n    cfpurl,\n    cocurl: clean(row.cocurl) || clean(row.cocUrl),\n    online,\n    bluesky,\n    enddate,\n    locales: clean(row.locales),\n    twitter,\n    startdate,\n    cfpenddate,\n    days_until: dayDiff(startdate, today),\n    duration_days: dayDiff(enddate, startdate) + 1,\n    status,\n    cfp_status: cfpStatus,\n    cfp_days_left: cfpDaysLeft,\n    source: clean(row.source) || 'Tech Conferences Data',\n    scraped_at: clean(row.scraped_at),\n  };\n  if (onlyNew) seen[eventKey] = now;\n  fresh.push(event);\n}\nif (onlyNew) staticData.techConferencesSeen = seen;\nif (!fresh.length) return [];\nfresh.sort((a, b) => a.startdate.localeCompare(b.startdate) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || a.event_key.localeCompare(b.event_key));\nconst cfpLabel = (event) => {\n  if (event.cfp_status === 'open') return event.cfpenddate ? `CFP open until ${event.cfpenddate}` : 'CFP open';\n  if (event.cfp_status === 'closed') return event.cfpenddate ? `CFP closed ${event.cfpenddate}` : 'CFP closed';\n  return '';\n};\nconst plural = fresh.length === 1 ? 'conference' : 'conferences';\nconst scope = [`next ${daysAhead} days`];\nif (includePast) scope.push('include past');\nconst subject = `Tech conferences: ${fresh.length} new ${plural}`;\nconst lines = fresh.map((event, index) => {\n  const dates = event.startdate === event.enddate ? event.startdate : `${event.startdate} to ${event.enddate}`;\n  const location = [event.city, event.country].filter(Boolean).join(', ');\n  const meta = [dates, location, event.online ? 'Online' : '', cfpLabel(event), event.url].filter(Boolean).join(' | ');\n  return `${index + 1}. ${event.name}\\n${meta}`;\n});\nconst digest = `${subject} (${scope.join(' | ')})\\n\\n${lines.join('\\n\\n')}\\n\\nPowered by https://apify.com/benthepythondev/tech-conferences-scraper`;\nreturn [{ json: { count: fresh.length, subject, digest, slackWebhookUrl: settings.slackWebhookUrl, conferences: fresh } }];"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split conference rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        720,
+        120
+      ],
+      "parameters": {
+        "fieldToSplitOut": "conferences",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1000,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tech Conferences"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        660,
+        290
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 150,
+        "content": "### 4. Deliver the digest\nReplace the Slack webhook URL in **Set watch settings** and the Google Sheet ID on **Append to Google Sheets**. Both destinations receive the same conferences; disable either node if you only need one. The GitHub Action or CLI in this repository writes the same rows plus an ICS calendar file."
+      }
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Set watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set watch settings": {
+      "main": [
+        [
+          {
+            "node": "Run Tech Conferences Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Tech Conferences Scraper": {
+      "main": [
+        [
+          {
+            "node": "Filter conferences and build digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter conferences and build digest": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split conference rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split conference rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "active": false,
+  "versionId": "tech-conferences-cfp-watch-v1"
+}
